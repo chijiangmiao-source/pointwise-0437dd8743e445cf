@@ -9,8 +9,10 @@ from .source import Source
 class Card:
     def __init__(self, path):
         data = read_image(Path(path))
-        self.approved, self.latest = decode(data[RAW:])
+        self.approved, self.latest, keys, audio = decode(data[RAW:])
         self.source = Source(self.approved[1], data[:RAW])
+        if keys:
+            self.source = self.source.extended(keys, audio)
 
     def point(self):
         revision, track = self.latest

@@ -1,12 +1,8 @@
+from hashlib import sha256
 from .cardio import CardWriter
 from .commit import publish, stage
 from .cues import encode
-from .seal import write_image
-
-
-def parts(review, work):
-    yield from review.source.render(review.track)
-    yield encode(review, work)
+from .seal import END
 
 
 def deliver(roll):
@@ -15,10 +11,21 @@ def deliver(roll):
         if path.exists():
             return path
         review = roll.lock()
-        work = roll.point()
-        with stage(path) as f:
-            write_image(CardWriter(f, roll.io), parts(review, work))
+        approved = b''.join(review.source.render(review.track))
+        while True:
             with roll.gate:
-                publish(f, path)
-                roll.io.mark('card.durable', f)
-        return path
+                work, keys, audio = roll.collect()
+                stamp = roll.journal.count
+            body = encode(review, work, keys) + audio
+            with stage(path) as f:
+                sink = CardWriter(f, roll.io)
+                sink.push(approved)
+                sink.push(body)
+                sink.push(END.pack(b'DUBC', sink.used, sha256(approved + body).digest()))
+                sink.finish()
+                with roll.gate:
+                    if roll.journal.count != stamp:
+                        continue
+                    publish(f, path)
+                    roll.io.mark('card.durable', f)
+                    return path

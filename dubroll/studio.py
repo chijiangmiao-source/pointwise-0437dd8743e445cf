@@ -2,11 +2,11 @@ from pathlib import Path
 from threading import Lock
 from .device import Device
 from .freeze import lock_print
+from .wal import Journal
 from .monitor import Point
 from .recording import install
 from .recovery import recover, Session
 from .splice import propose
-from .wal import Journal
 
 
 class Roll:
@@ -47,3 +47,18 @@ class Roll:
                 s.frozen = self.journal.count, s.current
             revision, track = s.frozen
             return Point(s.source, track, revision)
+
+    def collect(self):
+        """Last signed work track and the audio only it needs; caller holds gate."""
+        s = self.state
+        s.require()
+        if s.frozen is None:
+            raise ValueError('not locked')
+        work = Point(s.source, s.current, self.journal.count)
+        seen = set(s.frozen[1].ids)
+        keys = []
+        for key in work.track.ids:
+            if key not in seen:
+                seen.add(key)
+                keys.append(key)
+        return work, tuple(keys), b''.join(s.source.frames[key] for key in keys)
